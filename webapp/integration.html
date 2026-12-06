@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geo-Miner · Integration</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="kicker">Both engines together</div>
+  <h1>The integrated decision: promising, legal, and practical?</h1>
+  <p>The U-Net finds where the geology is promising. Its new targets (high score, no known deposit) go to
+  <strong>SERI-L</strong>, our feasibility model trained on real mine locations, and to two legal hard stops.
+  A fixed rule turns that into one decision per point, with the reason. Click anywhere: the rule runs live in your browser.</p>
+</div></header>
+
+<section><div class="wrap">
+  <div class="grid g4" id="stats"></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>The decision rule</h2>
+  <div class="flow">
+    <div class="st"><b>1 · Geology</b><small>U-Net percentile ≥ 95 for the mineral? If not → <b>Not prospective</b>.</small></div>
+    <div class="st"><b>2 · Already known</b><small>Known site of that mineral within 5 km → <b>Known deposit</b>.</small></div>
+    <div class="st"><b>3 · Law</b><small>≤ 1 km of a protected area, or built-up (10 km of a city, 2 km of a town centre) → <b>Prospective zone</b>, hard stop.</small></div>
+    <div class="st"><b>4 · Data</b><small>No feasibility cell within 3.75 km → <b>No feasibility data</b>.</small></div>
+    <div class="st"><b>5 · Feasibility</b><small>SERI-L in the top third of Karnataka → <b>Minable target</b>; otherwise <b>Prospective zone</b> + main limiting factor.</small></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Try it: click anywhere in Karnataka</h2>
+  <div class="side">
+    <div class="mapwrap"><div id="map" class="map"></div>
+      <div class="ctrl">
+        <div class="seg" id="lay"><button data-k="verdict" class="on">Verdict</button><button data-k="potential">Geology</button><button data-k="feasibility">Feasibility</button></div>
+        <div class="seg" id="min"><button data-k="any" class="on">All minerals</button><button data-k="gold">Gold</button><button data-k="iron">Iron</button><button data-k="manganese">Manganese</button></div>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="panel" id="panel">
+      <h3>Decision</h3>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px">
+        <input class="coord" id="lat" placeholder="lat" value="15.1669"><input class="coord" id="lon" placeholder="lon" value="76.5855">
+        <button class="btn" id="go">Check</button></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        <button class="btn ghost small" data-p="15.1669,76.5855">Sandur belt</button>
+        <button class="btn ghost small" data-p="11.66,76.63">Bandipur</button>
+        <button class="btn ghost small" data-p="12.97,77.59">Bengaluru</button>
+        <button class="btn ghost small" data-p="16.2,76.66">Near Hutti</button></div>
+      <div id="out"></div>
+    </div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>All 184 candidate zones</h2>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+    <div class="seg" id="zMin"><button data-k="any" class="on">All</button><button data-k="gold">Gold</button><button data-k="iron">Iron</button><button data-k="manganese">Manganese</button></div>
+    <div class="seg" id="zDec"><button data-k="" class="on">Every decision</button><button data-k="MINABLE TARGET">Minable</button><button data-k="PROSPECTIVE ZONE">Prospective</button><button data-k="KNOWN DEPOSIT">Known</button><button data-k="NO FEASIBILITY DATA">No data</button></div>
+  </div>
+  <div class="tablebox"><table id="zt"></table></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Why trust the feasibility part?</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Finding real mines in unseen regions</h3>
+      <p>Karnataka in 7,652 cells of 5 km; 285 contain a mapped mine or quarry. Every model is tested on 50 km regions it
+      never trained on (5 folds, 5 km buffer). 0.5 = guessing.</p><div id="cmp"></div></div>
+    <div class="card"><h3>What drives the feasibility score</h3>
+      <p>Drop in test score when each input is scrambled (permutation importance).</p><div id="imp"></div>
+      <div class="note small">The GCN scores about the same as simpler models: the gain comes from training on real
+      mine locations, not from the graph. A version trained on scrambled labels scores 0.53, so it is learning a real signal.</div></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>Known limits</h3><ul id="limits" class="small" style="color:var(--text2);margin:0;padding-left:18px"></ul></div>
+</div></section>
+
+<script src="vendor/leaflet.js"></script>
+<script type="module">
+import { nav, getJSON, baseMap, refLabels, outline, bars, fmt, $, pill, DECISION, MINERAL_NAME } from "./js/common.js";
+import { loadIntegration, decide } from "./js/decide.js";
+nav("integration.html");
+const [S, B, TR, META] = await Promise.all(["integration/summary", "integration/layer_bounds", "integration/trust", "integration/seri_l_meta"].map(p => getJSON(p + ".json")));
+const D = await loadIntegration(getJSON);
+const seg = (id, f) => document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => {
+  document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle("on", x === b)); f(b.dataset.k); });
+const tot = k => S.reduce((a, s) => a + (s[k] || 0), 0);
+$("#stats").innerHTML = [["zones", "candidate zones", "from the U-Net, all three minerals"], ["MINABLE TARGET", "minable targets", "new, legal, top-third feasibility"],
+  ["PROSPECTIVE ZONE", "prospective zones", "promising, not minable now (hard stop or low feasibility)"], ["KNOWN DEPOSIT", "known deposits", "already discovered, not sent on"]]
+  .map(([k, t, s]) => `<div class="card stat"><div class="v">${tot(k)}</div><div class="k">${t}</div><div class="s">${s}${k === "PROSPECTIVE ZONE" ? ` · ${tot("NO FEASIBILITY DATA")} more have no feasibility data` : ""}</div></div>`).join("");
+
+// ---------- map
+const map = baseMap("map"); const bb = [[B.south, B.west], [B.north, B.east]];
+let kind = "verdict", mineral = "any";
+const url = () => kind === "feasibility" ? "data/integration/layer_feasibility.png" : `data/integration/layer_${kind}_${mineral}.png`;
+const ov = L.imageOverlay(url(), bb, { opacity: .85 }).addTo(map);
+refLabels(map); outline(map);
+const zl = L.layerGroup().addTo(map);
+function legend() {
+  $("#legend").innerHTML = kind === "verdict"
+    ? `<div class="row"><i style="background:#48c878"></i>Top 5% geology + feasible + no hard stop</div><div class="row"><i style="background:#e0a040"></i>Top 5% geology, not minable now</div><div class="row"><i style="background:#50505a"></i>Below top 5%</div><div class="small muted" style="margin-top:4px">Dots: zones, coloured by decision</div>`
+    : kind === "potential" ? `<div>U-Net percentile</div><div class="ramp" style="background:linear-gradient(90deg,#2a1a10,#7a3f1c,#c26a2c,#f0a050,#ffe0a0)"></div><div class="small" style="display:flex;justify-content:space-between;width:180px"><span>low</span><span>top 5%</span></div>`
+    : `<div>SERI-L feasibility percentile</div><div class="ramp" style="background:linear-gradient(90deg,#12262c,#16545c,#228884,#60bea0,#c8f0d2)"></div><div class="small" style="display:flex;justify-content:space-between;width:180px"><span>low</span><span>high</span></div><div class="row"><i style="background:rgb(120,70,160)"></i>Hard stop (protected or built-up)</div>`;
+}
+function zoneDots() { zl.clearLayers(); for (const z of D.zones) if (mineral === "any" || z.mineral === mineral)
+  L.circleMarker([z.lat, z.lon], { radius: 5.5, color: "#0e1013", weight: 1.5, fillColor: DECISION[z.decision].c.startsWith("var") ? getComputedStyle(document.documentElement).getPropertyValue(DECISION[z.decision].c.slice(4, -1)) : DECISION[z.decision].c, fillOpacity: 1 })
+    .bindTooltip(`${MINERAL_NAME[z.mineral]} #${z.rank} · ${DECISION[z.decision].short}`).on("click", () => show(z.lat, z.lon, z.mineral)).addTo(zl); }
+legend(); zoneDots();
+seg("lay", k => { kind = k; ov.setUrl(url()); legend(); });
+seg("min", m => { mineral = m; ov.setUrl(url()); zoneDots(); });
+
+let sel = null;
+function show(lat, lon, m = mineral) {
+  const r = decide(D, lat, lon, m), e = r.engine1, f = r.feasibility, d = DECISION[r.decision];
+  if (sel) sel.remove(); sel = L.circleMarker([lat, lon], { radius: 9, color: "#fff", weight: 2, fill: false }).addTo(map);
+  $("#lat").value = lat.toFixed(4); $("#lon").value = lon.toFixed(4);
+  const p = e.percentiles, fx = f.factors;
+  $("#out").innerHTML = `<div class="verdict"><i style="background:${d.c}"></i>${d.icon} ${r.decision}</div>
+    <p style="margin:0 0 10px">${r.reason}</p>
+    <h3 style="font-size:.95rem;margin-top:14px">01 · Geology (U-Net)</h3><div id="geo"></div>
+    <h3 style="font-size:.95rem;margin-top:12px">02 · Feasibility (SERI-L) and law</h3>
+    <div class="kv"><span>Feasibility percentile</span><span>${f.feasibility_pct === null ? "no data" : f.feasibility_pct.toFixed(1)}</span>
+      <span>Hard stop</span><span>${f.hard_stop ? `<b style="color:var(--critical)">⛔ ${f.hard_stop_type}</b>` : "none"}</span>
+      <span>Protected area</span><span>${f.protected_band}</span>
+      <span>Eco-sensitive zone flag</span><span>${f.eco_sensitive_zone ? "yes (within 10 km)" : "no"}</span>
+      ${f.limiting_factor ? `<span>Main limiting factor</span><span><b>${f.limiting_factor}</b></span>` : ""}
+      ${fx ? `<span>Forest cover (5 km cell)</span><span>${fmt(fx.forest_cover_pct)}%</span><span>Road / rail</span><span>${fmt(fx.road_km)} / ${fmt(fx.rail_km)} km</span>
+      <span>Nearest town</span><span>${fmt(fx.town_km)} km</span><span>Mine already in cell</span><span>${fx.mine_in_cell ? "yes" : "no"}</span>` : ""}</div>
+    ${e.nearest_zone ? `<p class="small muted">Nearest ${e.best_mineral} zone: #${e.nearest_zone.rank} (${e.nearest_zone.category}), ${e.nearest_zone.km} km away, decided ${e.nearest_zone.decision}.</p>` : ""}`;
+  bars($("#geo"), ["gold", "iron", "manganese"].map(k => ({ label: MINERAL_NAME[k] + (p[k] === null ? " (no data)" : ""), value: p[k] ?? 0, color: (p[k] ?? 0) >= 95 ? "#e0884a" : "#6b4a33", note: p[k] === null ? "no data" : "" })), { max: 100, digits: 1, ref: 95, refLabel: "top 5%" });
+}
+map.on("click", e => show(e.latlng.lat, e.latlng.lng));
+$("#go").onclick = () => show(+$("#lat").value, +$("#lon").value);
+document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { const [a, c] = b.dataset.p.split(",").map(Number); map.setView([a, c], 9); show(a, c); });
+const h = location.hash.slice(1).split(",").map(Number);
+h.length === 2 && h.every(isFinite) ? (map.setView(h, 9), show(h[0], h[1])) : show(15.1669, 76.5855);
+
+// ---------- zone table
+let zm = "any", zd = "";
+function table() {
+  const rows = D.zones.filter(z => (zm === "any" || z.mineral === zm) && (!zd || z.decision === zd));
+  $("#zt").innerHTML = `<thead><tr><th>Mineral</th><th class="n">Rank</th><th>Decision</th><th>Reason</th><th class="n">U-Net</th><th class="n">Feasibility</th><th class="n">Protected km</th><th></th></tr></thead><tbody>${rows.map((z, i) =>
+    `<tr><td>${MINERAL_NAME[z.mineral]}</td><td class="n">${z.rank}</td><td>${pill(z.decision)}</td><td class="small">${z.reason}</td><td class="n">${fmt(z.unet_pct, 1)}</td><td class="n">${fmt(z.feasibility_pct, 1)}</td><td class="n">${fmt(z.protected_area_km, 1)}</td>
+    <td><button class="btn ghost small" data-z="${z.lat},${z.lon},${z.mineral}">Map</button></td></tr>`).join("")}</tbody>`;
+  document.querySelectorAll("[data-z]").forEach(b => b.onclick = () => { const [a, c, m] = b.dataset.z.split(","); map.setView([+a, +c], 10); show(+a, +c, m); window.scrollTo({ top: $("#map").getBoundingClientRect().top + scrollY - 80, behavior: "smooth" }); });
+}
+table(); seg("zMin", k => { zm = k; table(); }); seg("zDec", k => { zd = k; table(); });
+
+// ---------- trust
+const want = ["Roads only", "MLP (no graph)", "GCN", "Logistic regression", "Random forest"];
+bars($("#cmp"), want.map(n => TR.comparison.find(r => r.model === n)).map(r => ({ label: r.model.replace(" (original, hand weights)", " (original)").replace(" (hand weights, real map)", " (hand rules)"),
+  value: r.auc, color: r.model === "GCN" ? "#3fb8a5" : (r.model.startsWith("SERI") || r.model === "Roads only" ? "#8a8f98" : "#5c7d79"), note: `avg precision ${r.avg_precision}` })), { max: 1, ref: .5, refLabel: "guessing (0.5)" });
+const nm = { econ: "SERI economics", rail_dist: "Distance to railway", forest_share: "Forest cover", protected_dist: "Distance to protected area", town_dist: "Distance to town", settlement_pressure: "Settlement density", road_dist: "Distance to road", protected_overlap: "Protected area overlap" };
+bars($("#imp"), Object.entries(TR.importance).map(([k, v]) => ({ label: nm[k] || k, value: v, color: "#3fb8a5" })), { max: .12, digits: 3 });
+$("#limits").innerHTML = TR.limits.filter(l => !l.includes("SERI")).map(l => `<li>${l}</li>`).join("") + "<li>Each engine is tested separately; the combined decisions have not been checked against new field discoveries.</li>";
+</script>
+</body>
+</html>

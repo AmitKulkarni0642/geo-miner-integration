@@ -1,0 +1,10 @@
+model,auc,avg_precision,mines_in_top20,base_rate,n
+"SERI v1 (original, hand weights)",0.576,0.043,0.273,0.035,7479
+"SERI v2 (hand weights, real map)",0.397,0.028,0.091,0.037,7652
+Roads only,0.541,0.043,0.326,0.037,7652
+Logistic regression,0.727,0.104,0.502,0.037,7652
+Random forest,0.731,0.099,0.561,0.037,7652
+MLP (no graph),0.706,0.089,0.495,0.037,7652
+GCN,0.71,0.111,0.509,0.037,7652
+GCN without roads/rail,0.728,0.113,0.484,0.037,7652
+GCN without SERI econ,0.678,0.08,0.439,0.037,7652

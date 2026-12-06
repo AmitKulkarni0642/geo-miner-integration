@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geo-Miner · SERI</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="kicker">Engine 2 · run on its own</div>
+  <h1>SERI V3: the feasibility engine as published</h1>
+  <p>SERI (Socio-Economic Risk Index) scores how risky it is to mine at a place. It uses four risk columns
+  (logistics, people/culture, nature, economics). V3 adds a <strong>CNN</strong> that reads 64×64 night-light
+  satellite patches and a <strong>graph attention network (GATv2)</strong> that links 30,062 survey points to their
+  neighbours. It outputs one of three tiers: <strong>Prime</strong> (low risk), <strong>Marginal</strong>, <strong>Borderline</strong> (high risk).</p>
+</div></header>
+
+<section><div class="wrap">
+  <h2>How SERI V3 works</h2>
+  <div class="grid g3">
+    <div class="card"><h3>1 · Inputs</h3><p><code>karnataka_master_data.csv</code>: 30,062 points with
+      Logistics_Risk, Cult_Risk, Nature_Risk, Econ_Risk and a target score <code>SERI_Target</code>.
+      <code>karnataka_nightlight.tif</code>: night-time lights, 500 m pixels, cut into one 64×64 patch per point.</p></div>
+    <div class="card"><h3>2 · Model</h3><p><strong>Image branch:</strong> 2 convolution layers → 128 features from the patch.
+      <strong>Graph branch:</strong> 2 GATv2 layers over 181,112 edges, using each point's 4 risk values plus latitude and
+      longitude → 64 features. Both are joined and a small classifier gives the 3 tiers.</p></div>
+    <div class="card"><h3>3 · Training</h3><p>Labels are the three thirds of <code>SERI_Target</code> (lowest third = Prime).
+      Points are split by map blocks into train / validation / test (70/15/15). The best checkpoint is
+      <code>engine/seri_gat_v1.pth</code>, used unchanged here.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Run SERI: click any point</h2>
+  <p>Every point below was scored by the real SERI V3 model (weights, graph and patches from the SERI repository,
+  run by <code>web_build/run_seri_v3.py</code>). Click a point to see SERI's output for it.</p>
+  <div class="side">
+    <div class="mapwrap"><div id="map" class="map"></div>
+      <div class="ctrl">
+        <div class="seg" id="colorBy"><button data-k="tier_model" class="on">SERI tier</button><button data-k="p_prime">P(Prime)</button><button data-k="match">Matches label?</button></div>
+        <div class="seg" id="nl"><button data-k="off" class="on">Night lights off</button><button data-k="on">Night lights on</button></div>
+      </div>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="panel" id="panel"><h3>SERI output</h3><p class="muted">Loading 30,062 points…</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>SERI V3 results</h2>
+  <div class="grid g4" id="mstats"></div>
+  <div class="card" style="margin-top:16px"><h3>Confusion matrix on SERI's held-out test blocks</h3>
+    <p>Rows = SERI's label (third of <code>SERI_Target</code>), columns = model's prediction. 4,982 test points.</p>
+    <div id="conf"></div></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Grad-CAM: where the image branch looks</h2>
+  <p>Night-light patches for 15 test points (5 per predicted tier) with SERI's Grad-CAM heat map on top, computed
+  with the same method as <code>core/inference.py</code>. Brighter areas mark the parts of the patch that pushed the
+  model towards its predicted tier.</p>
+  <div class="cams" id="cams"></div>
+</div></section>
+
+<script src="vendor/leaflet.js"></script>
+<script type="module">
+import { nav, getJSON, baseMap, refLabels, outline, bars, fmt, $ } from "./js/common.js";
+nav("seri.html");
+const TIERS = ["Prime", "Marginal", "Borderline"], TC = ["#338ced", "#d28e05", "#e24d8b"];
+const [nodes, M, cams, nlb] = await Promise.all([getJSON("seri/nodes.json"), getJSON("seri/metrics.json"), getJSON("seri/gradcam.json"), getJSON("seri/nightlight_bounds.json")]);
+const C = Object.fromEntries(nodes.cols.map((c, i) => [c, i])), R = nodes.rows;
+
+// ---------- metrics
+const st = [
+  [`${M.accuracy_test.toFixed(1)}%`, "accuracy on held-out test blocks", `${M.split.test.toLocaleString()} test points`],
+  [`${M.accuracy_all.toFixed(1)}%`, "accuracy on all points", `${M.nodes.toLocaleString()} points`],
+  [M.mean_confidence.toFixed(2), "mean model confidence", "softmax probability of the predicted tier"],
+  [M.edges.toLocaleString(), "graph edges", `train ${M.split.train.toLocaleString()} · val ${M.split.val.toLocaleString()} · test ${M.split.test.toLocaleString()}`],
+];
+$("#mstats").innerHTML = st.map(([v, k, s]) => `<div class="card stat"><div class="v">${v}</div><div class="k">${k}</div><div class="s">${s}</div></div>`).join("");
+const cm = M.confusion_test;
+$("#conf").innerHTML = `<table style="max-width:560px"><thead><tr><th>Label \\ predicted</th>${TIERS.map(t => `<th class="n">${t}</th>`).join("")}<th class="n">Correct</th></tr></thead><tbody>${cm.map((r, i) =>
+  `<tr><td><b>${TIERS[i]}</b></td>${r.map((v, j) => `<td class="n" style="${i === j ? "color:var(--text);font-weight:700" : "color:var(--text2)"}">${v.toLocaleString()}</td>`).join("")}<td class="n">${(r[i] / r.reduce((a, b) => a + b, 0) * 100).toFixed(0)}%</td></tr>`).join("")}</tbody></table>`;
+
+// ---------- Grad-CAM gallery
+$("#cams").innerHTML = cams.map(c => `<div class="cam"><div class="im"><img src="data/seri/gradcam/patch_${c.node}.png" alt="night-light patch"><img src="data/seri/gradcam/cam_${c.node}.png" alt="Grad-CAM"></div>
+  <div style="margin-top:6px"><b style="color:var(--text)">Node ${c.node}</b> · ${c.lat}, ${c.lon}</div>
+  <div>Predicted <b style="color:var(--text)">${c.tier}</b> (${(Math.max(...c.p) * 100).toFixed(0)}%) · label ${c.label}</div>
+</div>`).join("");
+
+// ---------- map
+const map = baseMap("map");
+const nl = L.imageOverlay("data/seri/nightlight.png", [[nlb.south, nlb.west], [nlb.north, nlb.east]], { opacity: .9 });
+refLabels(map); outline(map);
+const ren = L.canvas({ padding: .3 });
+let mode = "tier_model";
+const color = r => mode === "tier_model" ? TC[r[C.tier_model]]
+  : mode === "p_prime" ? `hsl(${210},${70}%,${12 + r[C.p_prime] * 58}%)`
+  : (r[C.tier_model] === r[C.tier_label] ? "#3a3f47" : "#e76624");
+const marks = R.map(r => L.circleMarker([r[C.lat], r[C.lon]], { renderer: ren, radius: 2.2, stroke: false, fillOpacity: .9, fillColor: color(r), interactive: false }).addTo(map));
+function legend() {
+  $("#legend").innerHTML = mode === "tier_model" ? TIERS.map((t, i) => `<div class="row"><i style="background:${TC[i]}"></i>${t}</div>`).join("") + `<div class="small muted" style="margin-top:4px">SERI V3 predicted tier</div>`
+    : mode === "p_prime" ? `<div>P(Prime), model probability</div><div class="ramp" style="background:linear-gradient(90deg,hsl(210,70%,12%),hsl(210,70%,70%))"></div><div class="small" style="display:flex;justify-content:space-between"><span>0</span><span>1</span></div>`
+    : `<div class="row"><i style="background:#3a3f47"></i>Prediction = label</div><div class="row"><i style="background:#e76624"></i>Prediction ≠ label</div>`;
+}
+legend();
+document.querySelectorAll("#colorBy button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#colorBy button").forEach(x => x.classList.toggle("on", x === b));
+  mode = b.dataset.k; marks.forEach((m, i) => m.setStyle({ fillColor: color(R[i]) })); legend();
+});
+document.querySelectorAll("#nl button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#nl button").forEach(x => x.classList.toggle("on", x === b));
+  b.dataset.k === "on" ? nl.addTo(map) : nl.remove();
+});
+// nearest node via 0.05° buckets
+const B = new Map(), key = (la, lo) => `${Math.floor(la / .05)},${Math.floor(lo / .05)}`;
+R.forEach((r, i) => { const k = key(r[C.lat], r[C.lon]); (B.get(k) || B.set(k, []).get(k)).push(i); });
+function nearest(la, lo) {
+  let bi = -1, bd = Infinity; const a = Math.floor(la / .05), b = Math.floor(lo / .05);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const n of B.get(`${a + i},${b + j}`) || []) {
+    const d = Math.hypot((R[n][C.lat] - la) * 110.57, (R[n][C.lon] - lo) * 107.5); if (d < bd) { bd = d; bi = n; } }
+  return [bi, bd];
+}
+let sel = null;
+function show(i, km) {
+  const r = R[i];
+  if (sel) sel.remove();
+  sel = L.circleMarker([r[C.lat], r[C.lon]], { radius: 8, color: "#fff", weight: 2, fill: false }).addTo(map);
+  const t = r[C.tier_model], l = r[C.tier_label];
+  $("#panel").innerHTML = `<h3>SERI output <span class="small muted">node ${i}</span></h3>
+    <div class="small muted">${r[C.lat].toFixed(4)}, ${r[C.lon].toFixed(4)}${km > 0.05 ? ` · ${km.toFixed(1)} km from your click` : ""}</div>
+    <div class="verdict"><i style="background:${TC[t]}"></i>${TIERS[t]}</div>
+    <div class="small">P(Prime) <b>${fmt(r[C.p_prime], 2)}</b> · SERI's label for this point: <b>${TIERS[l]}</b> ${t === l ? "✓" : "✗"}</div>
+    <h3 style="margin-top:16px">The four risk inputs</h3><div id="rk"></div>
+    <div class="kv"><span>SERI_Target (risk score)</span><span>${fmt(r[C.target], 3)}</span></div>`;
+  bars($("#rk"), [["Logistics", "logistics"], ["Culture / people", "culture"], ["Nature", "nature"], ["Economics", "econ"]].map(([n, k]) =>
+    ({ label: n, value: r[C[k]], color: "#8a8f98" })), { max: 1, digits: 3 });
+}
+map.on("click", e => { const [i, d] = nearest(e.latlng.lat, e.latlng.lng); if (i >= 0 && d < 6) show(i, d); });
+show(nearest(15.17, 76.58)[0], 0);
+</script>
+</body>
+</html>

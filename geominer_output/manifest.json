@@ -1,0 +1,42 @@
+{
+  "created": "2026-11-23T09:37:45",
+  "engine1_model": "U-Net + litho",
+  "settings": {
+    "radius_km": 5.0,
+    "minable_quantile": 0.33,
+    "data_dir": "C:\\Users\\bhara\\OneDrive\\Desktop\\Capa-estone\\u-net-with-woe-dataset",
+    "litho_dir": "C:\\Users\\bhara\\OneDrive\\Desktop\\Capa-estone\\u-net-with-woe-dataset\\Lithology 50 K",
+    "seri_csv": "C:\\Users\\bhara\\OneDrive\\Desktop\\Capa-estone\\seri_repo\\data\\karnataka_master_data.csv"
+  },
+  "timings": {
+    "engine1_s": 89.4,
+    "seri_gate_s": 2.7,
+    "maps_s": 4.5
+  },
+  "summary": [
+    {
+      "mineral": "gold",
+      "candidates": 35,
+      "KNOWN DEPOSIT": 20,
+      "PROSPECTIVE ZONE": 12,
+      "MINABLE TARGET": 3,
+      "NO SERI DATA": 0.0
+    },
+    {
+      "mineral": "iron",
+      "candidates": 75,
+      "KNOWN DEPOSIT": 27,
+      "PROSPECTIVE ZONE": 17,
+      "MINABLE TARGET": 29,
+      "NO SERI DATA": 2.0
+    },
+    {
+      "mineral": "manganese",
+      "candidates": 74,
+      "KNOWN DEPOSIT": 18,
+      "PROSPECTIVE ZONE": 36,
+      "MINABLE TARGET": 17,
+      "NO SERI DATA": 3.0
+    }
+  ]
+}

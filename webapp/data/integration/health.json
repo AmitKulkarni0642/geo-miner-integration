@@ -1,0 +1,1 @@
+{"status":"ok","engine1_model":"U-Net + litho","engine1_dir":"C:\\Users\\bhara\\OneDrive\\Desktop\\Capa-estone\\final_integration\\geominer_output\\engine1","feasibility_model":"SERI-L (GCN trained on real mine sites)","feasibility_test_auc":0.71,"cells":7652,"rule":{"geology_pct":95.0,"feasibility_pct":66.7,"hard_stop_km":1.0,"eco_zone_km":10.0}}

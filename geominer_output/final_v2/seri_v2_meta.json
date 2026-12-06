@@ -1,0 +1,12 @@
+{
+  "threshold": 0.1637,
+  "reference_points": 8669,
+  "weights": {
+    "nature": 0.35,
+    "culture": 0.35,
+    "econ": 0.15,
+    "logistics": 0.15
+  },
+  "radius_km": 5.0,
+  "quantile": 0.33
+}

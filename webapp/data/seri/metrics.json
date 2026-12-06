@@ -1,0 +1,42 @@
+{
+ "nodes": 30062,
+ "edges": 181112,
+ "graph_inputs": [
+  "Logistics_Risk",
+  "Cult_Risk",
+  "Nature_Risk",
+  "Econ_Risk",
+  "Latitude",
+  "Longitude"
+ ],
+ "split": {
+  "train": 20912,
+  "val": 4168,
+  "test": 4982
+ },
+ "accuracy_all": 81.11,
+ "accuracy_test": 83.12,
+ "tier_counts": {
+  "Prime": 9941,
+  "Marginal": 9657,
+  "Borderline": 10464
+ },
+ "confusion_test": [
+  [
+   1912,
+   177,
+   11
+  ],
+  [
+   320,
+   1074,
+   157
+  ],
+  [
+   36,
+   140,
+   1155
+  ]
+ ],
+ "mean_confidence": 0.77
+}

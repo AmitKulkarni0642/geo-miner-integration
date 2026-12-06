@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geo-Miner · U-Net</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="kicker">Engine 1 · run on its own</div>
+  <h1>U-Net + lithology: where the geology looks promising</h1>
+  <p>A small U-Net reads stream-sediment geochemistry and the 1:50K rock-type map on a grid of 2 km cells and
+  scores every cell for <strong>gold</strong>, <strong>iron</strong> and <strong>manganese</strong>. It is trained on
+  the locations of known deposits of each mineral and tested on 20 regions of 50 km it never trained on.</p>
+</div></header>
+
+<section><div class="wrap">
+  <h2>How it works</h2>
+  <div class="grid g4">
+    <div class="card"><h3>Inputs</h3><p>Geochemistry per mineral (gold: Au, As · iron: Fe₂O₃ · manganese: MnO, Fe₂O₃),
+      a "data present" channel, and 11 rock groups from GSI's 1:50K lithology. No coordinates.</p></div>
+    <div class="card"><h3>Labels</h3><p>Known occurrence points (Minerals_Kar): gold 57, iron 83, manganese 52, merged
+      to 32 / 53 / 30 positive cells. Cells with no known site are unlabelled, not "barren".</p></div>
+    <div class="card"><h3>Model</h3><p>3-level U-Net (~67k parameters), weighted cross-entropy + Dice loss, 150 steps on
+      64 km crops, 3 seeds averaged. Output: a percentile per cell (100 = highest in the state).</p></div>
+    <div class="card"><h3>Zones</h3><p>Top 5% of cells → score peaks at least 10 km apart → candidate zones (5 km radius),
+      labelled KNOWN (known site ≤ 5 km), BROWNFIELD (≤ 15 km) or GREENFIELD.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Run the U-Net: mineral potential map</h2>
+  <p>Percentiles from the final U-Net + lithology model (trained on all known sites). Click any point for its score.</p>
+  <div class="side">
+    <div class="mapwrap"><div id="map" class="map"></div>
+      <div class="ctrl"><div class="seg" id="min"><button data-k="any" class="on">Best of all</button><button data-k="gold">Gold</button><button data-k="iron">Iron</button><button data-k="manganese">Manganese</button></div>
+        <div class="seg" id="zn"><button data-k="on" class="on">Zones on</button><button data-k="off">Zones off</button></div></div>
+      <div class="legend"><div>U-Net percentile</div><div class="ramp" style="background:linear-gradient(90deg,#2a1a10,#7a3f1c,#c26a2c,#f0a050,#ffe0a0)"></div>
+        <div class="small" style="display:flex;justify-content:space-between;width:180px"><span>low</span><span>top 5%</span></div>
+        <div class="row" style="margin-top:6px"><i style="background:#338ced;border-radius:50%"></i>Known-deposit zone</div>
+        <div class="row"><i style="background:#f0a050;border-radius:50%"></i>New zone (brownfield / greenfield)</div></div>
+    </div>
+    <div class="panel" id="panel"><h3>U-Net output</h3><p class="muted">Click the map.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Accuracy on 20 unseen test regions</h2>
+  <p>AUC: pick one cell with a known deposit and one random cell; how often does the model rank the deposit higher?
+  0.5 = coin flip, 1.0 = perfect. Cross-validation (CV) uses only the training regions and is the more cautious number.</p>
+  <div class="grid g3" id="aucStats"></div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h3>Test AUC by model</h3><div class="seg" id="aucMin" style="margin-bottom:8px"><button data-k="gold" class="on">Gold</button><button data-k="iron">Iron</button><button data-k="manganese">Manganese</button></div><div id="aucBars"></div></div>
+    <div class="card"><h3>Full results</h3><div class="tablebox" style="max-height:330px"><table id="aucTable"></table></div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Confusion matrix (top 5% threshold, unseen regions)</h2>
+  <p>"Flagged" = the top 5% of test cells, the same cut the integration uses. A <strong>false positive</strong> is a
+  flagged cell with no known deposit: an unverified target, not proof of an error.</p>
+  <div class="card"><table id="conf"></table></div>
+  <figure style="margin-top:16px"><img src="data/unet/confusion_matrix_top5.png" alt="Confusion matrices at the top 5% threshold"><figcaption>U-Net + lithology confusion matrices, top 5%.</figcaption></figure>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Figures</h2>
+  <div class="seg" id="figMin" style="margin-bottom:10px"><button data-k="gold" class="on">Gold</button><button data-k="iron">Iron</button><button data-k="manganese">Manganese</button></div>
+  <div class="grid g2">
+    <figure><img id="figRoc" alt="ROC and recall"><figcaption>ROC on the test blocks and share of test sites caught in the top 5/10/20%.</figcaption></figure>
+    <figure><img id="figMap" alt="Score maps"><figcaption>Four models side by side. × = known site, blue squares = test blocks.</figcaption></figure>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Candidate zones</h2>
+  <div class="seg" id="cMin" style="margin-bottom:10px"><button data-k="gold" class="on">Gold</button><button data-k="iron">Iron</button><button data-k="manganese">Manganese</button></div>
+  <div class="tablebox"><table id="cand"></table></div>
+</div></section>
+
+<script src="vendor/leaflet.js"></script>
+<script type="module">
+import { nav, getJSON, baseMap, refLabels, outline, bars, fmt, $, MINERAL_NAME } from "./js/common.js";
+import { loadIntegration, decide } from "./js/decide.js";
+nav("unet.html");
+const [T, CF, cand, cnt, B] = await Promise.all(["unet/test_summary", "unet/confusion", "unet/candidates", "unet/grid_counts", "integration/layer_bounds"].map(p => getJSON(p + ".json")));
+const D = await loadIntegration(getJSON);
+const seg = (id, f) => document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => {
+  document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle("on", x === b)); f(b.dataset.k); });
+
+// stats
+const best = Object.fromEntries(T.filter(r => r.model === "U-Net + litho").map(r => [r.commodity, r]));
+$("#aucStats").innerHTML = ["gold", "iron", "manganese"].map(m => { const r = best[m];
+  return `<div class="card stat"><div class="v">${r.test_AUC.toFixed(2)}</div><div class="k">${MINERAL_NAME[m]}: test AUC (95% range ${r.auc_lo95.toFixed(2)}–${r.auc_hi95.toFixed(2)})</div>
+  <div class="s">CV AUC ${r.devCV_AUC.toFixed(2)} · ${r.sites_top10} of ${r.test_sites} test sites in the top 10% · ${cnt[m].cells.toLocaleString()} cells</div></div>`; }).join("");
+const MC = { "WoE": "#8a8f98", "WoE + litho": "#b5b9bf", "U-Net": "#a0612f", "U-Net + litho": "#e0884a" };
+function aucBars(m) { bars($("#aucBars"), T.filter(r => r.commodity === m).map(r => ({ label: r.model, value: r.test_AUC, color: MC[r.model],
+  note: `95% range ${r.auc_lo95.toFixed(2)}–${r.auc_hi95.toFixed(2)} · CV ${r.devCV_AUC.toFixed(2)}` })), { max: 1, ref: .5, refLabel: "coin flip (0.5)" }); }
+aucBars("gold"); seg("aucMin", aucBars);
+$("#aucTable").innerHTML = `<thead><tr><th>Mineral</th><th>Model</th><th class="n">Test AUC</th><th class="n">CV AUC</th><th class="n">Top 10%</th><th class="n">Test sites</th></tr></thead><tbody>${T.map(r =>
+  `<tr class="${r.model === "U-Net + litho" ? "hl" : ""}"><td>${MINERAL_NAME[r.commodity]}</td><td>${r.model}</td><td class="n">${r.test_AUC.toFixed(3)}</td><td class="n">${r.devCV_AUC.toFixed(3)}</td><td class="n">${r.sites_top10}</td><td class="n">${r.test_sites}</td></tr>`).join("")}</tbody>`;
+$("#conf").innerHTML = `<thead><tr><th>Mineral</th><th class="n">Found (TP)</th><th class="n">Missed (FN)</th><th class="n">False positives</th><th class="n">Rest (TN)</th><th class="n">Recall</th><th class="n">Precision</th></tr></thead><tbody>${CF.filter(r => r.threshold === "top 5%").map(r =>
+  `<tr><td>${MINERAL_NAME[r.mineral]}</td><td class="n">${r.TP}</td><td class="n">${r.FN}</td><td class="n"><b>${r.FP}</b></td><td class="n">${r.TN.toLocaleString()}</td><td class="n">${(r.recall * 100).toFixed(0)}%</td><td class="n">${(r.precision * 100).toFixed(1)}%</td></tr>`).join("")}</tbody>`;
+const figs = m => { $("#figRoc").src = `data/unet/roc_recall_litho_${m}.png`; $("#figMap").src = `data/unet/map_litho_${m}.png`; };
+figs("gold"); seg("figMin", figs);
+const cands = m => { $("#cand").innerHTML = `<thead><tr><th class="n">Rank</th><th>Category</th><th class="n">Lat</th><th class="n">Lon</th><th class="n">Percentile</th><th class="n">Zone km²</th><th>Rocks</th><th>WoE agrees</th><th>Nearest occurrence</th></tr></thead><tbody>${cand[m].map(r =>
+  `<tr><td class="n">${r.rank}</td><td>${r.category}</td><td class="n">${r.lat}</td><td class="n">${r.lon}</td><td class="n">${fmt(r.unet_pct, 2)}</td><td class="n">${r.zone_km2}</td><td>${r.rock_groups || "–"}</td><td>${r.woe_agrees ? "yes" : "no"}</td><td>${r.nearest_any_occurrence}</td></tr>`).join("")}</tbody>`; };
+cands("gold"); seg("cMin", cands);
+
+// map
+const map = baseMap("map"); const bb = [[B.south, B.west], [B.north, B.east]];
+let layer = L.imageOverlay("data/integration/layer_potential_any.png", bb, { opacity: .85 }).addTo(map);
+refLabels(map); outline(map);
+let mineral = "any";
+const zl = L.layerGroup().addTo(map);
+function zones() { zl.clearLayers(); for (const m of mineral === "any" ? ["gold", "iron", "manganese"] : [mineral]) for (const z of cand[m])
+  L.circleMarker([z.lat, z.lon], { radius: 5, color: "#0e1013", weight: 1.5, fillColor: z.category === "KNOWN" ? "#338ced" : "#f0a050", fillOpacity: 1 })
+   .bindTooltip(`${MINERAL_NAME[m]} #${z.rank} · ${z.category} · ${fmt(z.unet_pct, 2)} pct`).addTo(zl); }
+zones();
+seg("min", m => { mineral = m; layer.setUrl(`data/integration/layer_potential_${m}.png`); zones(); });
+seg("zn", k => k === "on" ? zl.addTo(map) : zl.remove());
+let sel = null;
+function show(lat, lon) {
+  const r = decide(D, lat, lon, mineral), e = r.engine1;
+  if (sel) sel.remove(); sel = L.circleMarker([lat, lon], { radius: 8, color: "#fff", weight: 2, fill: false }).addTo(map);
+  const p = e.percentiles;
+  $("#panel").innerHTML = `<h3>U-Net output</h3><div class="small muted">${lat.toFixed(4)}, ${lon.toFixed(4)}</div>
+    ${e.best_mineral ? `<div class="verdict">${MINERAL_NAME[e.best_mineral]} · ${p[e.best_mineral].toFixed(1)} pct</div>
+      <div class="small">${e.prospective ? "In the top 5% for this mineral: a prospective cell." : "Below the top 5%: not flagged."}</div>`
+      : `<div class="verdict">No geochemistry here</div><div class="small">No stream-sediment samples within 1.5 km, so the U-Net cannot judge.</div>`}
+    <h3 style="margin-top:16px">Percentile per mineral</h3><div id="pm"></div>
+    ${e.nearest_zone ? `<div class="kv"><span>Nearest ${MINERAL_NAME[e.best_mineral]} zone</span><span>#${e.nearest_zone.rank} · ${e.nearest_zone.category} · ${e.nearest_zone.km} km</span>
+      <span>Nearest known ${e.best_mineral} site</span><span>${fmt(e.known_km)} km</span></div>` : ""}
+    <p class="small">See what happens to this point after the feasibility check on the <a href="integration.html#${lat.toFixed(4)},${lon.toFixed(4)}">Integration page</a>.</p>`;
+  bars($("#pm"), ["gold", "iron", "manganese"].map(m => ({ label: MINERAL_NAME[m] + (p[m] === null ? " (no data)" : ""), value: p[m] ?? 0, color: (p[m] ?? 0) >= 95 ? "#e0884a" : "#6b4a33", note: p[m] === null ? "no data" : "" })), { max: 100, digits: 1, ref: 95, refLabel: "top 5% (95th percentile)" });
+}
+map.on("click", e => show(e.latlng.lat, e.latlng.lng));
+show(15.1669, 76.5855);
+</script>
+</body>
+</html>

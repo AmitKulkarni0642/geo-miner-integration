@@ -1,0 +1,6 @@
+[submodule "SERI"]
+	path = SERI
+	url = https://github.com/anuraggsharmaaaa/SERI.git
+[submodule "geo_miner_codespace"]
+	path = geo_miner_codespace
+	url = https://github.com/aparajitha2005/geo_miner_codespace.git

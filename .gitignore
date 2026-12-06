@@ -1,0 +1,11 @@
+# secrets and local tool state
+.env*
+**/.vercel/
+__pycache__/
+*.pyc
+
+# large raw inputs (download or copy them locally, see README)
+u-net-with-woe-dataset/
+seri_v2_data/*
+!seri_v2_data/mine_sites.csv
+!seri_v2_data/fetch_meta.json

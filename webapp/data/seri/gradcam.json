@@ -1,0 +1,182 @@
+[
+ {
+  "node": 7501,
+  "lon": 77.6061,
+  "lat": 13.1816,
+  "tier": "Prime",
+  "label": "Prime",
+  "p": [
+   0.707,
+   0.283,
+   0.01
+  ]
+ },
+ {
+  "node": 3461,
+  "lon": 75.3492,
+  "lat": 12.3212,
+  "tier": "Prime",
+  "label": "Prime",
+  "p": [
+   0.985,
+   0.015,
+   0.0
+  ]
+ },
+ {
+  "node": 4818,
+  "lon": 77.986,
+  "lat": 12.595,
+  "tier": "Prime",
+  "label": "Prime",
+  "p": [
+   0.769,
+   0.225,
+   0.005
+  ]
+ },
+ {
+  "node": 1940,
+  "lon": 75.6397,
+  "lat": 11.9693,
+  "tier": "Prime",
+  "label": "Prime",
+  "p": [
+   0.985,
+   0.015,
+   0.0
+  ]
+ },
+ {
+  "node": 17178,
+  "lon": 76.6453,
+  "lat": 15.2933,
+  "tier": "Prime",
+  "label": "Prime",
+  "p": [
+   0.909,
+   0.091,
+   0.001
+  ]
+ },
+ {
+  "node": 19459,
+  "lon": 75.3268,
+  "lat": 15.8017,
+  "tier": "Marginal",
+  "label": "Marginal",
+  "p": [
+   0.07,
+   0.649,
+   0.28
+  ]
+ },
+ {
+  "node": 18737,
+  "lon": 75.2821,
+  "lat": 15.6453,
+  "tier": "Marginal",
+  "label": "Marginal",
+  "p": [
+   0.29,
+   0.645,
+   0.065
+  ]
+ },
+ {
+  "node": 29191,
+  "lon": 77.852,
+  "lat": 18.1089,
+  "tier": "Marginal",
+  "label": "Marginal",
+  "p": [
+   0.113,
+   0.711,
+   0.177
+  ]
+ },
+ {
+  "node": 27878,
+  "lon": 77.7179,
+  "lat": 17.6788,
+  "tier": "Marginal",
+  "label": "Prime",
+  "p": [
+   0.263,
+   0.702,
+   0.035
+  ]
+ },
+ {
+  "node": 19634,
+  "lon": 75.2151,
+  "lat": 15.8408,
+  "tier": "Marginal",
+  "label": "Marginal",
+  "p": [
+   0.275,
+   0.664,
+   0.061
+  ]
+ },
+ {
+  "node": 471,
+  "lon": 75.4385,
+  "lat": 11.6173,
+  "tier": "Borderline",
+  "label": "Borderline",
+  "p": [
+   0.0,
+   0.041,
+   0.958
+  ]
+ },
+ {
+  "node": 29863,
+  "lon": 77.5168,
+  "lat": 18.4218,
+  "tier": "Borderline",
+  "label": "Borderline",
+  "p": [
+   0.008,
+   0.241,
+   0.751
+  ]
+ },
+ {
+  "node": 631,
+  "lon": 75.5056,
+  "lat": 11.6564,
+  "tier": "Borderline",
+  "label": "Borderline",
+  "p": [
+   0.005,
+   0.145,
+   0.849
+  ]
+ },
+ {
+  "node": 7547,
+  "lon": 74.6117,
+  "lat": 13.2207,
+  "tier": "Borderline",
+  "label": "Borderline",
+  "p": [
+   0.0,
+   0.019,
+   0.981
+  ]
+ },
+ {
+  "node": 5574,
+  "lon": 74.7682,
+  "lat": 12.7905,
+  "tier": "Borderline",
+  "label": "Borderline",
+  "p": [
+   0.003,
+   0.109,
+   0.888
+  ]
+ }
+]

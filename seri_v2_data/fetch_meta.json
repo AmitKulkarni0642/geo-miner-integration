@@ -1,0 +1,38 @@
+{
+  "rail": {
+    "elements": 5475,
+    "mb": 6.4,
+    "query": "[out:json][timeout:500];area[\"ISO3166-2\"=\"IN-KA\"]->.ka;way[\"railway\"=\"rail\"](area.ka);out geom;",
+    "fetched": "2026-11-23T10:45:36"
+  },
+  "places": {
+    "elements": 24597,
+    "mb": 5.9,
+    "query": "[out:json][timeout:500];area[\"ISO3166-2\"=\"IN-KA\"]->.ka;node[\"place\"~\"^(city|town|village|hamlet)$\"](area.ka);out body;",
+    "fetched": "2026-11-23T10:46:57"
+  },
+  "protected": {
+    "elements": 68,
+    "mb": 2.1,
+    "query": "[out:json][timeout:500];area[\"ISO3166-2\"=\"IN-KA\"]->.ka;(nwr[\"boundary\"=\"protected_area\"](area.ka);nwr[\"leisure\"=\"nature_reserve\"](area.ka);nwr[\"boundary\"=\"national_park\"](area.ka););out geom;",
+    "fetched": "2026-11-23T10:47:44"
+  },
+  "forest": {
+    "elements": 2963,
+    "mb": 23.2,
+    "query": "[out:json][timeout:500];area[\"ISO3166-2\"=\"IN-KA\"]->.ka;(way[\"landuse\"=\"forest\"](area.ka);relation[\"landuse\"=\"forest\"](area.ka);way[\"natural\"=\"wood\"](area.ka);relation[\"natural\"=\"wood\"](area.ka););out geom;",
+    "fetched": "2026-11-23T10:49:10"
+  },
+  "state": {
+    "elements": 1,
+    "mb": 1.4,
+    "query": "[out:json][timeout:500];relation[\"ISO3166-2\"=\"IN-KA\"];out geom;",
+    "fetched": "2026-11-23T10:57:21"
+  },
+  "mines": {
+    "elements": 1449,
+    "mb": 0.2,
+    "query": "[out:json][timeout:500];(nwr[\"landuse\"=\"quarry\"](11.5,74.0,18.5,78.7);nwr[\"industrial\"=\"mine\"](11.5,74.0,18.5,78.7);nwr[\"landuse\"=\"mining\"](11.5,74.0,18.5,78.7);nwr[\"man_made\"~\"^(mineshaft|adit)$\"](11.5,74.0,18.5,78.7);nwr[\"historic\"=\"mine\"](11.5,74.0,18.5,78.7););out center tags;",
+    "fetched": "2026-11-24T09:14:05"
+  }
+}

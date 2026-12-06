@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geo-Miner · SERI issues and fixes</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="kicker">Audit of SERI V3 (repository version of 24 Nov 2026)</div>
+  <h1>What is wrong with SERI, and how to fix it</h1>
+  <p>Every issue below was checked by running SERI's own code and data (<code>web_build/run_seri_v3.py</code>).
+  Each comes with the fix, and with what the integration already does about it.</p>
+</div></header>
+
+<section><div class="wrap">
+  <h2>What V3 got right</h2>
+  <div class="grid g3">
+    <div class="card"><h3 style="color:var(--good)">Real night-light data</h3><p>A real night-lights raster for Karnataka (500 m) and one real 64×64 patch per point, replacing the random images of earlier versions.</p></div>
+    <div class="card"><h3 style="color:var(--good)">Spatial test split</h3><p>Train, validation and test points are separated by map blocks, so nearby points do not leak between them.</p></div>
+    <div class="card"><h3 style="color:var(--good)">Real confidence and Grad-CAM</h3><p>Confidence is now the model's softmax probability (it was a random number), and Grad-CAM is computed from real gradients.</p></div>
+  </div>
+</div></section>
+
+<section class="issues"><div class="wrap">
+  <h2>Issues that remain</h2>
+  <div class="grid g2" id="list"></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>How the integration fixes them</h2>
+  <div class="card"><table>
+    <thead><tr><th>SERI problem</th><th>What the integration does instead</th></tr></thead>
+    <tbody>
+      <tr><td>Labels are a formula of the inputs</td><td><b>SERI-L</b>: a graph network trained on 285 Karnataka cells (5 km) that contain a real mine or quarry (OpenStreetMap), tested on unseen 50 km regions: AUC 0.71 vs 0.58 for SERI.</td></tr>
+      <tr><td>Nature and people risk contradict maps</td><td>Measured from real map data: forest share, protected-area overlap and distance, road, rail and town distance, settlement density.</td></tr>
+      <tr><td>No legal limits</td><td>Hard stops: within 1 km of a protected area, or built-up. Eco-sensitive flag within 10 km.</td></tr>
+      <tr><td>Tier gives no reason</td><td>Every decision has a reason; low-feasibility zones name their main limiting factor.</td></tr>
+      <tr><td>Engine 1 score never reaches the model</td><td>The two engines are combined by a fixed, explainable rule, so geology always counts.</td></tr>
+      <tr><td>Kept from SERI</td><td>The economics column (<code>Econ_Risk</code>), the strongest single input to SERI-L. Its origin is undocumented, so it is flagged as a limit.</td></tr>
+    </tbody></table></div>
+</div></section>
+
+<script type="module">
+import { nav, getJSON } from "./js/common.js";
+nav("issues.html");
+const M = await getJSON("seri/metrics.json");
+const I = [
+  ["Critical", "The model learns a formula, not feasibility",
+   `The three tiers are the thirds of <code>SERI_Target</code>, and <code>SERI_Target</code> equals (0.15·Logistics + 0.35·Culture + 0.35·Nature + 0.15·Economics)² (correlation ${M.formula_corr}; the formula reproduces ${M.formula_tier_match}% of the tiers). Those same four columns are inputs to the graph network, so the model only has to relearn the formula.`,
+   "Train on labels that come from the real world: where mines and quarries actually operate, lease or clearance records, or expert ratings. Never derive the label from the inputs."],
+  ["Critical", "83% accuracy is not evidence it works",
+   `The ${M.accuracy_test}% test accuracy measures how well it copies its own formula. Against 260 real mine cells it scores AUC ${M.real_mines.auc_model_p_prime} (0.5 = guessing), about the same as the formula alone (${M.real_mines.auc_formula}).`,
+   "Report performance against independent outcomes (real mine locations) on regions held out from training, next to simple baselines."],
+  ["High", "The night-light image branch barely matters",
+   `Replacing every patch with a blank image changes only ${M.image_tests.blank_patch_changed}% of the tiers; shuffling patches between points changes ${M.image_tests.shuffled_patch_changed}%. Removing the four risk columns changes ${M.image_tests.risk_columns_removed_changed}%. The Grad-CAM maps explain a part of the model that has little effect.`,
+   "Keep the image branch only if it improves held-out results on real labels. Night lights are more useful as a measured feature (brightness = built-up or economic activity) or for detecting urban areas."],
+  ["High", "Nature risk is backwards",
+   "Bandipur National Park gets Nature_Risk 0.32, lower than the Sandur mining belt (0.42); more forest gives lower risk. The column has only 10 distinct values.",
+   "Compute nature risk from real layers: forest cover (ESA WorldCover or OpenStreetMap), protected-area boundaries and distance to them."],
+  ["High", "People risk ignores where people live",
+   "Cult_Risk has almost no relation to settlements; Bengaluru scores 0.01, the lowest in the state.",
+   "Measure settlement density and distance to towns from OpenStreetMap, the GHSL built-up map or night-light brightness."],
+  ["High", "No legal limits",
+   "A point inside a national park can be classed Prime. Nothing in the model blocks protected areas or towns.",
+   "Apply legal rules as hard stops outside the model: protected areas and their buffers, eco-sensitive zones, built-up areas."],
+  ["Medium", "The Engine 1 score is dropped",
+   "The dashboard sends five sliders (four risks + Engine 1 mineral score), but the model only has four risk inputs; inference.py keeps the first four and discards the Engine 1 score. The mineral score never affects the result.",
+   "Either add the Engine 1 score as a real input during training, or combine the engines outside the model with an explicit rule (what the integration does)."],
+  ["Medium", "The live tab feeds the wrong image",
+   "The dashboard picks a patch by its position in the folder listing, not by node number: node 42 gets patch_10034.npy. When the folder is missing it generates a fake terrain image from random noise, and the terrain dropdown only affects that fake image.",
+   "Load seri_patches/patch_&lt;node&gt;.npy for the selected node and remove the simulated-terrain option."],
+  ["Medium", "Validation charts are generated, not measured",
+   "The loss curves are drawn from an exponential formula plus random noise, and the factor-shock numbers are random values; neither comes from the model.",
+   "Save the real training history from train.py and plot it; compute sensitivity by actually perturbing inputs and re-running the model."],
+  ["Low", "Map points are shifted",
+   "Every point on the dashboard map is moved by up to ±0.015° (about 1.6 km) at random.",
+   "Remove the jitter so points sit at their true coordinates."],
+  ["Low", "Economics column is undocumented",
+   "Econ_Risk is the strongest input to our learned model, but where it comes from is not explained.",
+   "Document its source, or replace it with measured factors (distance to markets, ports, steel plants; night-light brightness)."],
+];
+const col = { Critical: "var(--critical)", High: "#f18a59", Medium: "var(--warn)", Low: "var(--nodata)" };
+document.getElementById("list").innerHTML = I.map(([sev, t, what, fix]) => `<div class="card">
+  <div class="tag" style="color:${col[sev]}">● ${sev}</div><h3>${t}</h3><p>${what}</p>
+  <div class="fix"><span class="tag f">Fix</span><br>${fix}</div></div>`).join("");
+</script>
+</body>
+</html>

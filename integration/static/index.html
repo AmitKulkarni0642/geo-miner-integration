@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geo-Miner · Integrated dashboard</title>
+<link rel="stylesheet" href="/static/vendor/leaflet.css">
+<style>
+  :root{
+    --bg:#0e1013; --surface:#16191e; --surface2:#1c2026; --border:#272c34;
+    --text:#ebe8e4; --text2:#b5b9bf; --muted:#80868f;
+    --copper:#e0884a; --teal:#3fb8a5;
+    --known:#8a8f98; --minable:#48c878; --prospective:#e0a040; --stop:#9a6bd0; --nodata:#5b7fae;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+  a{color:inherit}
+  .mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
+  header{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:28px;padding:12px 28px;
+         background:rgba(14,16,19,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand b{font-size:17px;letter-spacing:.2px}
+  .brand small{display:block;color:var(--muted);font-size:10.5px;letter-spacing:1.6px}
+  .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--copper) 0 50%,var(--teal) 50% 100%)}
+  nav{display:flex;gap:22px;margin-left:auto}
+  nav a{text-decoration:none;color:var(--text2)} nav a:hover{color:var(--text)}
+  .chips{display:flex;gap:8px}
+  .chip{border:1px solid var(--border);border-radius:999px;padding:4px 11px;font-size:12px;color:var(--text2);white-space:nowrap}
+  .chip i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--minable);margin-right:6px}
+  main{max-width:1480px;margin:0 auto;padding:22px 28px 60px}
+  h2{font-size:20px;margin:34px 0 4px} .lead{color:var(--text2);margin:0 0 16px;max-width:900px}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:18px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px}
+  #map{position:absolute;inset:0;border-radius:14px;background:#111}
+  .mapwrap{position:relative;min-height:780px}
+  .ctl{position:absolute;z-index:500;background:rgba(22,25,30,.94);border:1px solid var(--border);border-radius:10px;padding:6px}
+  .ctl.tl{top:12px;left:12px;display:flex;gap:10px}
+  .ctl.tl2{top:62px;left:12px;padding:10px 12px;width:220px}
+  .ctl.bl{bottom:14px;left:12px;padding:10px 12px;max-width:300px}
+  .seg{display:flex;gap:2px}
+  .seg button{background:none;border:0;color:var(--text2);padding:6px 11px;border-radius:7px;cursor:pointer;font:inherit}
+  .seg button.on{background:var(--surface2);color:var(--text);box-shadow:inset 0 0 0 1px #3a404a}
+  .seg button:hover{color:var(--text)}
+  .row{display:flex;align-items:center;gap:8px}
+  label.row{cursor:pointer;color:var(--text2)}
+  input[type=range]{accent-color:var(--copper);width:100%}
+  .legend .bar{height:9px;border-radius:5px;margin:6px 0 3px}
+  .legend .ends{display:flex;justify-content:space-between;color:var(--muted);font-size:11.5px}
+  .sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .legend div.item{color:var(--text2);font-size:12.5px;margin-top:3px}
+  .side{display:flex;flex-direction:column;gap:12px}
+  .inputs{padding:14px;display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end}
+  .inputs label{font-size:11px;letter-spacing:1.2px;color:var(--muted)}
+  .inputs input{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:9px 10px;font:inherit}
+  .btn{background:var(--copper);color:#1a0f08;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer}
+  .btn.ghost{background:none;color:var(--text2);border:1px solid var(--border);font-weight:500}
+  .btn.ghost:hover{color:var(--text)}
+  .quick{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 14px 14px}
+  .step{padding:14px 16px}
+  .step h3{margin:0 0 10px;font-size:14.5px;display:flex;align-items:center;gap:8px}
+  .step h3 .n{color:var(--muted);font-size:12px} .step h3 .tag{margin-left:auto;font-size:11.5px;color:var(--muted);font-weight:400}
+  .ringrow{display:flex;gap:16px;align-items:center}
+  .ring{position:relative;width:104px;height:104px;flex:none}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .v{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .ring .v b{font-size:24px} .ring .v span{font-size:10.5px;color:var(--muted)}
+  .kv{display:grid;grid-template-columns:auto 1fr auto;gap:5px 10px;align-items:center;flex:1;font-size:13px}
+  .kv .k{color:var(--text2)} .kv .val{text-align:right;font-variant-numeric:tabular-nums}
+  .meter{height:6px;background:#262a31;border-radius:3px;overflow:hidden}
+  .meter i{display:block;height:100%;border-radius:3px}
+  .note{color:var(--muted);font-size:12.5px;margin-top:10px}
+  .facts{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:13px;margin-top:8px}
+  .facts .k{color:var(--text2)} .facts .val{text-align:right;font-variant-numeric:tabular-nums}
+  .flag{display:flex;gap:8px;align-items:flex-start;border-radius:9px;padding:8px 10px;margin-top:10px;font-size:12.5px}
+  .flag.stop{background:rgba(154,107,208,.13);border:1px solid rgba(154,107,208,.45)}
+  .flag.warn{background:rgba(224,160,64,.10);border:1px solid rgba(224,160,64,.40)}
+  .flag.ok{background:rgba(72,200,120,.08);border:1px solid rgba(72,200,120,.35)}
+  .verdict{display:flex;gap:14px;align-items:center;border-radius:12px;padding:14px;border:1px solid var(--border);background:var(--surface2)}
+  .verdict .ic{width:46px;height:46px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#10130f;flex:none}
+  .verdict b{font-size:19px;display:block}
+  .verdict span{color:var(--text2);font-size:13px}
+  .empty{color:var(--muted);font-size:13px}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .tile{padding:14px 16px}
+  .tile h4{margin:0 0 8px;font-size:13px;color:var(--text2);font-weight:500;text-transform:capitalize}
+  .tile .big{font-size:28px;font-weight:600}
+  .stack{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;margin:10px 0 8px}
+  .stack i{display:block;height:100%}
+  .tile .lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--text2)}
+  .filters{display:flex;gap:12px;align-items:center;margin:16px 0 10px;flex-wrap:wrap}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--muted);font-weight:500;font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;padding:9px 10px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface)}
+  td{padding:8px 10px;border-bottom:1px solid #1f2329;vertical-align:top}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  tbody tr{cursor:pointer} tbody tr:hover{background:var(--surface2)}
+  .tablewrap{max-height:520px;overflow:auto;border-radius:14px}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
+  .pill i{width:9px;height:9px;border-radius:50%}
+  .two{display:grid;grid-template-columns:1.25fr 1fr;gap:18px}
+  .pad{padding:18px 20px}
+  .chart .r{display:grid;grid-template-columns:230px 1fr 52px;align-items:center;gap:10px;margin:7px 0}
+  .chart .lab{color:var(--text2);font-size:13px;text-align:right}
+  .chart .track{position:relative;height:18px}
+  .chart .fill{position:absolute;left:0;top:2px;height:14px;border-radius:0 4px 4px 0}
+  .chart .chance{position:absolute;top:-4px;bottom:-4px;width:0;border-left:1.5px dashed #6b717a}
+  .chart .v{font-variant-numeric:tabular-nums;font-size:13px}
+  .chart .axis{display:grid;grid-template-columns:230px 1fr 52px;gap:10px;color:var(--muted);font-size:11.5px}
+  .chart .axis div:nth-child(2){display:flex;justify-content:space-between}
+  ul.clean{margin:8px 0 0;padding-left:18px;color:var(--text2)} ul.clean li{margin:6px 0}
+  .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .flow .box{padding:14px 16px}
+  .flow .box h4{margin:0 0 6px;font-size:14px}
+  .flow .box p{margin:0;color:var(--text2);font-size:13px}
+  #tip{position:fixed;pointer-events:none;z-index:2000;background:#22262d;border:1px solid #3a404a;border-radius:8px;padding:7px 10px;font-size:12.5px;display:none;max-width:280px}
+  .leaflet-container{font:inherit;background:#111}
+  .leaflet-tooltip.zl{background:rgba(22,25,30,.95);color:var(--text);border:1px solid var(--border);box-shadow:none}
+  .leaflet-overlay-pane img.lyr{image-rendering:pixelated}
+  @media (max-width:1100px){.grid,.two{grid-template-columns:1fr}.flow,.tiles{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><div class="logo"></div><div><b>Geo-Miner</b><small>INTEGRATED · ENGINE 1 + SERI-L</small></div></div>
+  <nav><a href="#scan">Scan</a><a href="#zones">Zones</a><a href="#trust">How far to trust it</a><a href="#rule">Decision rule</a></nav>
+  <div class="chips" id="chips"><span class="chip">connecting…</span></div>
+</header>
+
+<main>
+  <section id="scan">
+    <h2>Scan any location</h2>
+    <p class="lead">Click the map or enter coordinates. Engine 1 judges the geology, SERI-L judges whether it could be mined,
+      and the law applies hard stops. All three run on the server for that spot.</p>
+    <div class="grid">
+      <div class="mapwrap card">
+        <div id="map"></div>
+        <div class="ctl tl">
+          <div class="seg" id="layerSeg">
+            <button data-v="potential" class="on">Mineral potential</button>
+            <button data-v="feasibility">Feasibility</button>
+            <button data-v="verdict">Verdict</button>
+          </div>
+          <div class="seg" id="minSeg">
+            <button data-v="any" class="on">Any</button><button data-v="gold">Au</button>
+            <button data-v="iron">Fe</button><button data-v="manganese">Mn</button>
+          </div>
+        </div>
+        <div class="ctl tl2">
+          <label class="row"><input type="checkbox" id="zonesOn" checked> Candidate zones</label>
+          <div class="row" style="margin-top:8px;color:var(--text2)">Opacity <input type="range" id="opacity" min="0" max="100" value="80"></div>
+        </div>
+        <div class="ctl bl legend" id="legend"></div>
+      </div>
+
+      <div class="side">
+        <div class="card">
+          <div class="inputs">
+            <div><label>LAT</label><input id="lat" value="15.1700"></div>
+            <div><label>LON</label><input id="lon" value="76.5900"></div>
+            <button class="btn" id="scanBtn">Scan</button>
+          </div>
+          <div class="quick">
+            <button class="btn ghost" id="topBtn">↗ Top minable target</button>
+            <button class="btn ghost" id="rndBtn">⟳ Random zone</button>
+          </div>
+        </div>
+        <div class="card step" id="s1"><h3><span class="n">01</span> Engine 1 · Mineral potential</h3><div class="empty">Scan a location to see results.</div></div>
+        <div class="card step" id="s2"><h3><span class="n">02</span> SERI-L · Could it be mined?</h3><div class="empty">—</div></div>
+        <div class="card step" id="s3"><h3><span class="n">03</span> Combined verdict</h3><div class="empty">—</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="zones">
+    <h2>Candidate zones</h2>
+    <p class="lead">Every zone Engine 1 found (top 5% of cells, peaks at least 10 km apart). Zones near a known occurrence are known
+      deposits. The new ones (Engine 1's "false positives") go through SERI-L and the legal checks.</p>
+    <div class="tiles" id="tiles"></div>
+    <div class="filters">
+      <div class="seg card" id="zMin" style="padding:4px"><button data-v="any" class="on">All minerals</button><button data-v="gold">Gold</button><button data-v="iron">Iron</button><button data-v="manganese">Manganese</button></div>
+      <div class="seg card" id="zDec" style="padding:4px"><button data-v="" class="on">All decisions</button><button data-v="MINABLE TARGET">Minable</button><button data-v="PROSPECTIVE ZONE">Prospective</button><button data-v="KNOWN DEPOSIT">Known</button></div>
+      <span class="note" id="zCount" style="margin:0"></span>
+    </div>
+    <div class="card tablewrap">
+      <table><thead><tr><th>Mineral</th><th>#</th><th>Decision</th><th>Why</th><th class="num">Engine 1</th><th class="num">Feasibility</th><th class="num">Protected area</th><th>Rocks</th></tr></thead>
+      <tbody id="zBody"></tbody></table>
+    </div>
+  </section>
+
+  <section id="trust">
+    <h2>How far to trust it</h2>
+    <p class="lead">The feasibility model was tested on regions it never saw during training. Score: 0.5 is guessing, 1.0 is perfect.
+      It is the chance that a real mine cell is ranked above a cell without one.</p>
+    <div class="two">
+      <div class="card pad">
+        <div style="font-weight:600;margin-bottom:2px">Finding real mines in unseen regions</div>
+        <div class="note" style="margin:0 0 12px" id="trustSub"></div>
+        <div class="chart" id="chart"></div>
+        <div class="axis-wrap"></div>
+        <details style="margin-top:14px"><summary class="note" style="cursor:pointer">Show as table</summary>
+          <table style="margin-top:8px"><thead><tr><th>Model</th><th class="num">Score</th><th class="num">Avg precision</th><th class="num">Mines in top 20%</th></tr></thead><tbody id="trustTable"></tbody></table>
+        </details>
+      </div>
+      <div class="card pad">
+        <div style="font-weight:600">What we fixed in SERI</div>
+        <ul class="clean" id="fixes"></ul>
+        <div style="font-weight:600;margin-top:16px">Known limits</div>
+        <ul class="clean" id="limits"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="rule">
+    <h2>Decision rule</h2>
+    <p class="lead">A site is called <b>minable</b> only when both engines agree and no law forbids it.</p>
+    <div class="flow">
+      <div class="card box"><h4 style="color:var(--copper)">1 · Geology (Engine 1)</h4><p>U-Net + lithology score per 2 km cell. Must be in the top 5% of cells for that mineral.</p></div>
+      <div class="card box"><h4>2 · Already known?</h4><p>A known occurrence of that mineral within 5 km → <b>Known deposit</b>. Not a new find.</p></div>
+      <div class="card box"><h4 style="color:var(--stop)">3 · Law (hard stop)</h4><p>Inside or within 1 km of a sanctuary or national park, or in a built-up area → never minable. Within 10 km of a protected area is flagged: wildlife clearance needed.</p></div>
+      <div class="card box"><h4 style="color:var(--teal)">4 · Feasibility (SERI-L)</h4><p>Learned from real mine sites. Top third of Karnataka → <b>Minable target</b>. Otherwise → <b>Prospective zone</b>, with the main limiting factor.</p></div>
+    </div>
+  </section>
+</main>
+<div id="tip"></div>
+
+<script src="/static/vendor/leaflet.js"></script>
+<script>
+const DEC = {"MINABLE TARGET":["var(--minable)","#48c878","✓","Minable target"],
+             "PROSPECTIVE ZONE":["var(--prospective)","#e0a040","◐","Prospective zone"],
+             "KNOWN DEPOSIT":["var(--known)","#8a8f98","●","Known deposit"],
+             "NOT PROSPECTIVE":["var(--known)","#8a8f98","–","Not prospective"],
+             "NO GEOCHEMISTRY DATA":["var(--nodata)","#5b7fae","?","No geochemistry data"],
+             "NO FEASIBILITY DATA":["var(--nodata)","#5b7fae","?","No feasibility data"]};
+const MIN = {gold:"Gold",iron:"Iron",manganese:"Manganese"};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (v, d=1) => v == null ? "—" : Number(v).toFixed(d);
+const get = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const ord = n => { n = Math.round(n); const s = ["th","st","nd","rd"], v = n % 100; return n + (s[(v-20)%10] || s[v] || s[0]); };
+
+let state = {layer:"potential", mineral:"any", zones:[], opacity:.8};
+
+// ---------------- map
+const map = L.map("map", {zoomControl:false, minZoom:6, maxZoom:13}).setView([14.6, 76.2], 7);
+L.control.zoom({position:"topright"}).addTo(map);
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+  {attribution:"Basemap © Esri, HERE, Garmin, © OpenStreetMap contributors", maxNativeZoom:16}).addTo(map);
+map.createPane("labels"); map.getPane("labels").style.zIndex = 450; map.getPane("labels").style.pointerEvents = "none";
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {pane:"labels", maxNativeZoom:16}).addTo(map);
+let overlay = null, zoneLayer = L.layerGroup().addTo(map), pin = null;
+get("/state.geojson").then(g => L.geoJSON(g, {style:{color:"#c9c4bd", weight:1.2, fill:false, opacity:.7}, interactive:false}).addTo(map));
+
+const LEG = {
+  potential: () => `<div style="font-weight:600;font-size:12.5px">Engine 1 · mineral potential</div>
+     <div class="bar" style="background:linear-gradient(90deg,#2b1810,#6e381e,#be6834,#eca060,#fcdeb4)"></div>
+     <div class="ends"><span>low</span><span>top of state</span></div>
+     <div class="item"><span class="sw" style="background:#333"></span>no stream-sediment data</div>`,
+  feasibility: () => `<div style="font-weight:600;font-size:12.5px">SERI-L · feasibility (learned)</div>
+     <div class="bar" style="background:linear-gradient(90deg,#12262c,#16545c,#228884,#60bea0,#c8f0d2)"></div>
+     <div class="ends"><span>least feasible</span><span>most feasible</span></div>
+     <div class="item"><span class="sw" style="background:#7846a0"></span>hard stop: protected or built-up</div>`,
+  verdict: () => `<div style="font-weight:600;font-size:12.5px">Top-5% cells, by verdict</div>
+     <div class="item"><span class="sw" style="background:#48c878"></span>minable (feasible, no hard stop)</div>
+     <div class="item"><span class="sw" style="background:#e0a040"></span>prospective (not minable now)</div>
+     <div class="item"><span class="sw" style="background:#50505a"></span>below top 5%</div>`
+};
+const zoneLegend = `<div class="item" style="margin-top:8px"><span class="sw" style="background:#48c878;border-radius:50%"></span>minable target
+  <span class="sw" style="background:#e0a040;border-radius:50%;margin-left:8px"></span>prospective
+  <span class="sw" style="background:#8a8f98;border-radius:50%;margin-left:8px"></span>known</div>`;
+
+function drawOverlay(){
+  const url = `/layers/${state.layer}.png?mineral=${state.mineral}`;
+  if (overlay) map.removeLayer(overlay);
+  overlay = L.imageOverlay(url, [[11.5,74.0],[18.5,78.7]], {opacity:state.opacity, className:"lyr"}).addTo(map);
+  document.getElementById("legend").innerHTML = LEG[state.layer]() + (document.getElementById("zonesOn").checked ? zoneLegend : "");
+}
+function drawZones(){
+  zoneLayer.clearLayers();
+  if (!document.getElementById("zonesOn").checked) return;
+  state.zones.filter(z => state.mineral === "any" || z.mineral === state.mineral).forEach(z => {
+    const c = (DEC[z.decision] || DEC["NOT PROSPECTIVE"])[1];
+    L.circleMarker([z.lat, z.lon], {radius:7, color:"#0e1013", weight:2, fillColor:c, fillOpacity:.95})
+      .bindTooltip(`<b>${MIN[z.mineral]} #${z.rank}</b> · ${esc((DEC[z.decision]||[])[3]||z.decision)}<br>${esc(z.reason)}`, {className:"zl", direction:"top"})
+      .on("click", () => scan(z.lat, z.lon)).addTo(zoneLayer);
+  });
+}
+function seg(id, cb){
+  document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => {
+    document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle("on", x === b)); cb(b.dataset.v);
+  });
+}
+seg("layerSeg", v => {state.layer = v; drawOverlay();});
+seg("minSeg", v => {state.mineral = v; drawOverlay(); drawZones();});
+document.getElementById("zonesOn").onchange = () => {drawZones(); drawOverlay();};
+document.getElementById("opacity").oninput = e => {state.opacity = e.target.value/100; overlay && overlay.setOpacity(state.opacity);};
+map.on("click", e => scan(e.latlng.lat, e.latlng.lng));
+
+// ---------------- scan
+function ring(pct, color){
+  const r = 44, c = 2*Math.PI*r, p = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+  return `<div class="ring"><svg width="104" height="104"><circle cx="52" cy="52" r="${r}" stroke="#262a31" stroke-width="8" fill="none"/>
+    <circle cx="52" cy="52" r="${r}" stroke="${color}" stroke-width="8" fill="none" stroke-linecap="round"
+      stroke-dasharray="${c*p/100} ${c}"/></svg>
+    <div class="v"><b>${pct == null ? "—" : fmt(pct)}</b><span>percentile</span></div></div>`;
+}
+const meter = (v, color) => `<div class="meter"><i style="width:${v == null ? 0 : v}%;background:${color}"></i></div>`;
+
+async function scan(lat, lon){
+  document.getElementById("lat").value = lat.toFixed(4); document.getElementById("lon").value = lon.toFixed(4);
+  if (pin) map.removeLayer(pin);
+  pin = L.circleMarker([lat, lon], {radius:9, color:"#fff", weight:2.5, fillColor:"#111", fillOpacity:1}).addTo(map);
+  ["s1","s2","s3"].forEach(id => document.querySelector(`#${id} .empty, #${id} .body`) && (document.getElementById(id).lastElementChild.innerHTML = '<span class="empty">Running…</span>'));
+  let p;
+  try { p = await get(`/point?lat=${lat}&lon=${lon}&mineral=${state.mineral}`); }
+  catch(e){ document.getElementById("s3").lastElementChild.innerHTML = `<span class="empty">Request failed (${esc(e.message)})</span>`; return; }
+  const e1 = p.engine1, f = p.feasibility, fac = f.factors;
+
+  // 01 engine 1
+  const best = e1.best_mineral, bp = best ? e1.percentiles[best] : null;
+  let h1 = `<div class="ringrow">${ring(bp, "var(--copper)")}<div class="kv">
+      <span class="k">Best mineral</span><span></span><span class="val"><b>${best ? MIN[best] : "—"}</b></span>`;
+  for (const m of Object.keys(MIN)) {
+    const v = e1.percentiles[m];
+    h1 += `<span class="k">${MIN[m]}</span>${meter(v, "var(--copper)")}<span class="val">${v == null ? "no data" : "P" + Math.round(v)}</span>`;
+  }
+  h1 += `</div></div>`;
+  h1 += `<div class="note">${best ? (e1.prospective ? "In the top 5% of Karnataka cells for " + MIN[best].toLowerCase() + "." :
+          "Below the top-5% cut (needs ≥ 95th percentile).") : "No stream-sediment samples here: unknown, not \"no minerals\"."}
+          ${e1.nearest_zone ? `<br>Nearest ${MIN[best].toLowerCase()} zone: #${e1.nearest_zone.rank} (${e1.nearest_zone.category.toLowerCase()}), ${fmt(e1.nearest_zone.km)} km away.` : ""}</div>`;
+  document.getElementById("s1").lastElementChild.outerHTML = `<div class="body">${h1}</div>`;
+
+  // 02 feasibility
+  let h2 = `<div class="ringrow">${ring(f.feasibility_pct, "var(--teal)")}<div class="facts" style="flex:1;margin:0">
+      <span class="k">Protected area</span><span class="val">${fac.protected_area_km === 0 ? "inside" : fmt(fac.protected_area_km) + " km"}</span>
+      <span class="k">Forest cover (5 km)</span><span class="val">${fmt(fac.forest_cover_pct,0)}%</span>
+      <span class="k">Nearest road</span><span class="val">${fmt(fac.road_km)} km</span>
+      <span class="k">Nearest railway</span><span class="val">${fmt(fac.rail_km)} km</span>
+      <span class="k">Nearest town</span><span class="val">${fmt(fac.town_km)} km</span>
+      <span class="k">Settlements (5 km)</span><span class="val" title="city 10, town 4, village 1, hamlet 0.3">${fmt(fac.settlements_within_5km)}</span>
+    </div></div>`;
+  if (f.hard_stop) h2 += `<div class="flag stop"><b>⛔</b><div><b>Hard stop</b>: ${esc(f.reason.replace("Hard stop: ",""))}</div></div>`;
+  else if (f.eco_sensitive_zone) h2 += `<div class="flag warn"><b>!</b><div>Within 10 km of a protected area (default eco-sensitive zone): wildlife clearance would be needed.</div></div>`;
+  else if (f.feasibility_pct != null) h2 += `<div class="flag ok"><b>✓</b><div>No legal hard stop. Nearest protected area is more than 10 km away.</div></div>`;
+  h2 += `<div class="note">${f.feasibility_pct == null ? esc(f.reason) :
+          `Ranks above ${fmt(f.feasibility_pct,0)}% of Karnataka for feasibility (model learned from 285 real mine sites).` +
+          (f.limiting_factor ? `<br>Main limiting factor: <b style="color:var(--text)">${esc(f.limiting_factor)}</b>` : "")}</div>`;
+  document.getElementById("s2").lastElementChild.outerHTML = `<div class="body">${h2}</div>`;
+
+  // 03 verdict
+  const d = DEC[p.decision] || ["var(--known)","#8a8f98","?",p.decision];
+  document.getElementById("s3").lastElementChild.outerHTML = `<div class="body"><div class="verdict">
+      <div class="ic" style="background:${d[0]}">${d[2]}</div><div><b>${esc(d[3])}</b><span>${esc(p.reason)}</span></div></div></div>`;
+}
+document.getElementById("scanBtn").onclick = () => scan(+document.getElementById("lat").value, +document.getElementById("lon").value);
+document.getElementById("topBtn").onclick = () => {
+  const z = state.zones.filter(z => z.decision === "MINABLE TARGET" && (state.mineral === "any" || z.mineral === state.mineral))
+                       .sort((a,b) => b.unet_pct - a.unet_pct || a.rank - b.rank)[0];
+  if (z) { map.flyTo([z.lat, z.lon], 9); scan(z.lat, z.lon); }
+};
+document.getElementById("rndBtn").onclick = () => {
+  const zs = state.zones.filter(z => state.mineral === "any" || z.mineral === state.mineral);
+  const z = zs[Math.floor(Math.random()*zs.length)]; if (z) { map.flyTo([z.lat, z.lon], 9); scan(z.lat, z.lon); }
+};
+
+// ---------------- zones section
+let zf = {mineral:"any", decision:""};
+function renderTiles(summary){
+  const order = ["MINABLE TARGET","PROSPECTIVE ZONE","KNOWN DEPOSIT","NO FEASIBILITY DATA"];
+  document.getElementById("tiles").innerHTML = summary.map(s => {
+    const segs = order.filter(k => s[k]).map(k => `<i style="width:${100*s[k]/s.zones}%;background:${DEC[k][0]}" title="${DEC[k][3]}: ${s[k]}"></i>`).join("");
+    const lg = order.filter(k => s[k]).map(k => `<span><span class="sw" style="background:${DEC[k][0]}"></span>${DEC[k][3]} <b style="color:var(--text)">${s[k]}</b></span>`).join("");
+    return `<div class="card tile"><h4>${s.mineral}</h4><div><span class="big">${s["MINABLE TARGET"]||0}</span>
+      <span class="note">minable targets of ${s.zones} zones</span></div><div class="stack">${segs}</div><div class="lg">${lg}</div></div>`;
+  }).join("");
+}
+function renderTable(){
+  const rows = state.zones.filter(z => (zf.mineral === "any" || z.mineral === zf.mineral) && (!zf.decision || z.decision === zf.decision));
+  document.getElementById("zCount").textContent = `${rows.length} zones`;
+  document.getElementById("zBody").innerHTML = rows.map((z,i) => {
+    const d = DEC[z.decision] || DEC["NOT PROSPECTIVE"];
+    return `<tr data-i="${i}"><td>${MIN[z.mineral]}</td><td class="num">${z.rank}</td>
+      <td><span class="pill"><i style="background:${d[0]}"></i>${esc(d[3])}</span></td>
+      <td style="color:var(--text2);max-width:380px">${esc(z.reason)}</td>
+      <td class="num">P${fmt(z.unet_pct,0)}</td><td class="num">${z.feasibility_pct == null ? "—" : "P" + fmt(z.feasibility_pct,0)}</td>
+      <td class="num">${z.protected_area_km === 0 ? "inside" : fmt(z.protected_area_km) + " km"}</td>
+      <td style="color:var(--text2)">${esc(z.rock_groups)}</td></tr>`;
+  }).join("");
+  document.querySelectorAll("#zBody tr").forEach(tr => tr.onclick = () => {
+    const z = rows[+tr.dataset.i]; document.getElementById("scan").scrollIntoView(); map.flyTo([z.lat, z.lon], 9); scan(z.lat, z.lon);
+  });
+}
+seg("zMin", v => {zf.mineral = v; renderTable();});
+seg("zDec", v => {zf.decision = v; renderTable();});
+
+// ---------------- trust section
+const tip = document.getElementById("tip");
+function renderTrust(t){
+  document.getElementById("trustSub").textContent = `${t.cells.toLocaleString()} cells of 5 km, ${t.positives} with a real mine. ${t.test}.`;
+  const learned = m => !/hand weights|Roads only/.test(m);
+  const rows = t.comparison.map(c => {
+    const col = c.model === "GCN" ? "var(--teal)" : learned(c.model) ? "#2c7f74" : "#5d636c";
+    return `<div class="r" data-m="${esc(c.model)}" data-a="${c.auc}" data-p="${c.avg_precision}" data-t="${c.mines_in_top20}">
+      <div class="lab" style="${c.model === "GCN" ? "color:var(--text);font-weight:600" : ""}">${esc(c.model)}</div>
+      <div class="track"><div class="fill" style="width:${c.auc*100}%;background:${col}"></div><div class="chance" style="left:50%"></div></div>
+      <div class="v">${c.auc.toFixed(2)}</div></div>`;
+  }).join("");
+  document.getElementById("chart").innerHTML = rows +
+    `<div class="axis"><div></div><div><span>0</span><span>0.5 = guessing</span><span>1.0</span></div><div></div></div>
+     <div class="note"><span class="sw" style="background:#5d636c"></span>hand-set rules
+       <span class="sw" style="background:#2c7f74;margin-left:12px"></span>learned from real mines
+       <span class="sw" style="background:var(--teal);margin-left:12px"></span>GCN (used in this dashboard)</div>`;
+  document.querySelectorAll("#chart .r").forEach(r => {
+    r.onmousemove = e => { tip.style.display = "block"; tip.style.left = e.clientX + 14 + "px"; tip.style.top = e.clientY + 14 + "px";
+      tip.innerHTML = `<b>${esc(r.dataset.m)}</b><br>Score ${(+r.dataset.a).toFixed(3)}<br>Avg precision ${(+r.dataset.p).toFixed(3)}<br>Mines in its top 20%: ${Math.round(r.dataset.t*100)}%`; };
+    r.onmouseleave = () => tip.style.display = "none";
+  });
+  document.getElementById("trustTable").innerHTML = t.comparison.map(c =>
+    `<tr><td>${esc(c.model)}</td><td class="num">${c.auc.toFixed(3)}</td><td class="num">${c.avg_precision.toFixed(3)}</td><td class="num">${Math.round(c.mines_in_top20*100)}%</td></tr>`).join("");
+  document.getElementById("fixes").innerHTML = t.seri_data_check.map(s => `<li>${esc(s)}</li>`).join("") +
+    `<li>Fix: nature, people and transport are recomputed from real maps (forest, sanctuaries, settlements, roads, rail). Feasibility is learned from where mining really happens, instead of being copied from a formula.</li>`;
+  document.getElementById("limits").innerHTML = t.limits.map(s => `<li>${esc(s)}</li>`).join("");
+}
+
+// ---------------- boot
+(async () => {
+  try {
+    const h = await get("/health");
+    document.getElementById("chips").innerHTML =
+      `<span class="chip"><i></i>Engine 1 · ${esc(h.engine1_model)}</span><span class="chip"><i style="background:var(--teal)"></i>SERI-L · test score ${h.feasibility_test_auc.toFixed(2)}</span>`;
+  } catch(e){ document.getElementById("chips").innerHTML = `<span class="chip"><i style="background:#e25454"></i>backend offline</span>`; }
+  drawOverlay();
+  const [zones, summary, trust] = await Promise.all([get("/zones?mineral=any"), get("/summary"), get("/trust")]);
+  state.zones = zones; drawZones(); renderTiles(summary); renderTable(); renderTrust(trust);
+  scan(15.17, 76.59);
+})();
+</script>
+</body>
+</html>

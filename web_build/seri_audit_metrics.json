@@ -1,0 +1,56 @@
+{
+ "nodes": 30062,
+ "edges": 181112,
+ "graph_inputs": [
+  "Logistics_Risk",
+  "Cult_Risk",
+  "Nature_Risk",
+  "Econ_Risk",
+  "Latitude",
+  "Longitude"
+ ],
+ "split": {
+  "train": 20912,
+  "val": 4168,
+  "test": 4982
+ },
+ "accuracy_all": 81.11,
+ "accuracy_test": 83.12,
+ "formula_corr": 0.99926,
+ "formula_tier_match": 100.0,
+ "tier_counts": {
+  "Prime": 9941,
+  "Marginal": 9657,
+  "Borderline": 10464
+ },
+ "image_tests": {
+  "blank_patch_changed": 6.67,
+  "shuffled_patch_changed": 5.18,
+  "risk_columns_removed_changed": 66.93
+ },
+ "confusion_test": [
+  [
+   1912,
+   177,
+   11
+  ],
+  [
+   320,
+   1074,
+   157
+  ],
+  [
+   36,
+   140,
+   1155
+  ]
+ ],
+ "real_mines": {
+  "cells": 7479,
+  "mine_cells": 260,
+  "auc_model_p_prime": 0.581,
+  "auc_formula": 0.572,
+  "note": "All cells, no train/test split needed: SERI never saw mine locations."
+ },
+ "mean_confidence": 0.77
+}

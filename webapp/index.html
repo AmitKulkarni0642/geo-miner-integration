@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Geo-Miner · Overview</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="kicker">Karnataka mineral prospectivity</div>
+  <h1>Where is the next deposit, and could it actually be mined?</h1>
+  <p>Geo-Miner combines two engines. <strong>Engine 1 (U-Net)</strong> reads stream-sediment geochemistry and rock
+  types and says where gold, iron and manganese are likely. <strong>SERI</strong> scores whether a place could be
+  mined. The <strong>integration</strong> joins them into one decision, with a reason, for any point in the state.</p>
+</div></header>
+
+<section><div class="wrap">
+  <div class="grid g4" id="stats"></div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>The problem the integration solves</h2>
+  <p>The U-Net flags the top 5% of the map for each mineral. Some of those areas already have a known deposit. The rest
+  are <strong>unverified targets</strong>: strong geology, but nothing recorded there yet (the "false positives").
+  A target is only useful if it could be mined: it must be outside protected areas and towns, and close enough to
+  roads, rail and markets. Geology alone cannot answer that, so each new target is passed to a feasibility check.</p>
+  <div class="flow">
+    <div class="st"><b>Geology</b><small>U-Net percentile ≥ 95 for that mineral?</small></div>
+    <div class="st"><b>Already known?</b><small>A known site of that mineral within 5 km → known deposit.</small></div>
+    <div class="st"><b>Law</b><small>Within 1 km of a protected area, or built-up → hard stop.</small></div>
+    <div class="st"><b>Feasibility</b><small>SERI-L in the top third of Karnataka?</small></div>
+    <div class="st"><b>Decision + reason</b><small>Minable target, or prospective zone with its main limiting factor.</small></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="grid g3">
+    <a class="card" href="seri.html" style="text-decoration:none">
+      <h3 style="color:var(--teal)">SERI, run on its own →</h3>
+      <p>The published SERI V3 model (CNN on night-light patches + graph attention network) run on all 30,062 points:
+      its tiers, confidence and Grad-CAM, and what it has actually learned.</p></a>
+    <a class="card" href="unet.html" style="text-decoration:none">
+      <h3 style="color:var(--copper)">U-Net, run on its own →</h3>
+      <p>Mineral potential for gold, iron and manganese on 2 km cells, tested on 20 regions the model never trained on,
+      with confusion matrices and the candidate zones.</p></a>
+    <a class="card" href="integration.html" style="text-decoration:none">
+      <h3 style="color:var(--good)">The integrated system →</h3>
+      <p>Click anywhere in Karnataka: the full decision is computed live in your browser from both engines, with the
+      reason, the limiting factor and any legal hard stop.</p></a>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="note info"><strong>How this site runs.</strong> The neural networks (U-Net, SERI V3, SERI-L) need PyTorch,
+  which is far too large for Vercel's servers. They run offline in <code>web_build/</code> and their outputs are saved
+  as data files. The integration rule itself runs live in your browser (<code>js/decide.js</code>) and gives the same
+  answer as the Python backend on all 3,716 test points.</div>
+</div></section>
+
+<script src="vendor/leaflet.js"></script>
+<script type="module">
+import { nav, getJSON } from "./js/common.js";
+nav("index.html");
+const [summary, seri, unet] = await Promise.all([getJSON("integration/summary.json"), getJSON("seri/metrics.json"), getJSON("unet/test_summary.json")]);
+const tot = k => summary.reduce((a, s) => a + (s[k] || 0), 0);
+const best = unet.filter(r => r.model === "U-Net + litho");
+const auc = best.map(r => r.test_AUC.toFixed(2)).join(" / ");
+document.getElementById("stats").innerHTML = [
+  [tot("zones"), "candidate zones", "gold 35 · iron 75 · manganese 74"],
+  [tot("MINABLE TARGET"), "minable targets", `${tot("PROSPECTIVE ZONE")} prospective · ${tot("KNOWN DEPOSIT")} known · ${tot("NO FEASIBILITY DATA")} no data`],
+  [auc, "U-Net test AUC", "gold / iron / manganese, unseen regions"],
+  ["0.71", "SERI-L test AUC", "feasibility, unseen regions, real mine labels"],
+].map(([v, k, s]) => `<div class="card stat"><div class="v">${v}</div><div class="k">${k}</div><div class="s">${s}</div></div>`).join("");
+</script>
+</body>
+</html>
