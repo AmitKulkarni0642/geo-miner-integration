@@ -195,6 +195,8 @@ raster, planned as the input for the built-up rule. The full list with fixes is 
 
 ## 8. The website (`webapp/`, deployable to Vercel)
 
+**Live:** https://geo-miner-sandy.vercel.app
+
 | Page | What it shows |
 |---|---|
 | `index.html` | The problem, the two engines, key numbers |

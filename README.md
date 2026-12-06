@@ -3,6 +3,8 @@
 Engine 1 (U-Net + lithology, geology) and SERI (feasibility), combined into one decision per zone.
 Everything needed to run the integration is in this folder.
 
+**Live web app:** https://geo-miner-sandy.vercel.app
+
 ## Folder layout
 
 | Folder | What it is |
